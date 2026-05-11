@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ---------------------------------------------------------
+    // GLOBAL HELPERS
+    // ---------------------------------------------------------
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function hasSesiEmail() {
+      let email = request.auth.token.email;
+      return email.matches('.*@(sesi\\.org\\.br|fiepe\\.org\\.br)') || 
+             email == 'maykon.euro@gmail.com';
+    }
+
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isRole(role) {
+      let profile = getUserData(request.auth.uid);
+      let roleMatch = profile.role == role || (role == 'AEE' && profile.role == 'PEDAGOGICO') || (role == 'ADMIN' && profile.role == 'SUPER_ADMIN');
+      return isSignedIn() && roleMatch && (profile.status == 'APROVADO' || request.auth.token.email == 'maykon.euro@gmail.com');
+    }
+
+    function isAdmin() {
+      let profile = getUserData(request.auth.uid);
+      let isAdminRole = profile.role == 'ADMIN' || profile.role == 'SUPER_ADMIN';
+      return isSignedIn() && isAdminRole && (profile.status == 'APROVADO' || request.auth.token.email == 'maykon.euro@gmail.com');
+    }
+
+    function isPsicologo() {
+      return isRole('PSICOLOGO');
+    }
+
+    function isAee() {
+      return isRole('AEE');
+    }
+
+    function isSecretaria() {
+      return isRole('SECRETARIA');
+    }
+
+    function isApproved() {
+      let profile = getUserData(request.auth.uid);
+      return isSignedIn() && (profile.status == 'APROVADO' || request.auth.token.email == 'maykon.euro@gmail.com');
+    }
+
+    function isUser() {
+      return isSignedIn();
+    }
+
+    function canAccessSchool(schoolId) {
+      let profile = getUserData(request.auth.uid);
+      return schoolId in profile.schoolIds || profile.role == 'ADMIN';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // ---------------------------------------------------------
+    // SCHEMA VALIDATIONS
+    // ---------------------------------------------------------
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'status']) &&
+             data.uid == request.auth.uid &&
+             data.role in ['ADMIN', 'PSICOLOGO', 'AEE', 'SECRETARIA', 'SUPER_ADMIN', 'PEDAGOGICO'] &&
+             data.status in ['PENDENTE', 'APROVADO', 'NEGADO'];
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['name', 'schoolId']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             isValidId(data.schoolId);
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['studentId', 'date', 'status']) &&
+             isValidId(data.studentId) &&
+             data.status in ['PENDENTE', 'APROVADO', 'REALIZADO', 'CANCELADO'];
+    }
+
+    function isValidMedicalRecord(data) {
+      return data.keys().hasAll(['studentId', 'psychologistId', 'content', 'type']) &&
+             data.psychologistId == request.auth.uid &&
+             data.type in ['ESCUTA', 'EVOLUCAO', 'ENCAMINHAMENTO', 'DECLARACAO', 'GRUPO', 'PEDAGOGICO'];
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['text', 'criticality', 'schoolId', 'isAnonymous', 'reporterName', 'status', 'createdAt']) &&
+             data.text is string && data.text.size() > 0 &&
+             data.criticality in ['BAIXO', 'MEDIO', 'ALTO'] &&
+             data.isAnonymous is bool &&
+             data.reporterName is string &&
+             data.status in ['PENDENTE', 'EM_ANALISE', 'RESOLVIDA'] &&
+             data.createdAt == request.time;
+    }
+
+    // ---------------------------------------------------------
+    // DEFAULT DENY
+    // ---------------------------------------------------------
+    
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // COLLECTIONS
+    // ---------------------------------------------------------
+
+    // USERS: Only users themselves can read/create their profile. Admin manages everyone.
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin(); 
+      allow create: if isSignedIn() && isValidUser(incoming());
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'updatedAt'])) ||
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'schoolIds', 'updatedAt']))
+      );
+    }
+
+    // SCHOOLS: Readable for selecting schools (public). Writable by Admin.
+    match /schools/{schoolId} {
+      allow read: if true; 
+      allow write: if isAdmin();
+    }
+
+    // STUDENTS: Readable by approved staff. 
+    match /students/{studentId} {
+      allow read: if isApproved() && canAccessSchool(resource.data.schoolId);
+      allow create: if isApproved() && canAccessSchool(incoming().schoolId) && isValidStudent(incoming());
+      allow update: if isApproved() && canAccessSchool(existing().schoolId) && canAccessSchool(incoming().schoolId) && isValidStudent(incoming());
+      allow delete: if isApproved() && canAccessSchool(resource.data.schoolId);
+    }
+
+    // APPOINTMENTS: 
+    match /appointments/{appointmentId} {
+      allow read: if isApproved() && canAccessSchool(resource.data.schoolId);
+      allow create: if isApproved() && canAccessSchool(incoming().schoolId) && isValidAppointment(incoming());
+      allow update: if isApproved() && (canAccessSchool(existing().schoolId) || canAccessSchool(incoming().schoolId)) && isValidAppointment(incoming());
+    }
+
+    // MEDICAL RECORDS (Prontuários): CRITICAL - Only PSICOLOGO, AEE (for AEE types), and Admin
+    match /prontuarios/{recordId} {
+      allow read: if isAdmin() || 
+                   (isPsicologo() && canAccessSchool(resource.data.schoolId)) ||
+                   (isAee() && resource.data.type == 'PEDAGOGICO' && canAccessSchool(resource.data.schoolId));
+      allow create: if (isPsicologo() || (isAee() && incoming().type == 'PEDAGOGICO')) && 
+                    canAccessSchool(incoming().schoolId) && 
+                    isValidMedicalRecord(incoming());
+      allow update: if (isPsicologo() || (isAee() && incoming().type == 'PEDAGOGICO')) && 
+                    existing().psychologistId == request.auth.uid && 
+                    canAccessSchool(incoming().schoolId) && 
+                    isValidMedicalRecord(incoming());
+      allow delete: if false; 
+    }
+
+    // REPORTS (Denúncias): Public create, Staff read.
+    match /denuncias/{reportId} {
+      allow create: if isValidReport(incoming()); 
+      allow read: if isAdmin() || ((isPsicologo() || isAee()) && canAccessSchool(resource.data.schoolId));
+      allow update: if isAdmin() || (isPsicologo() && canAccessSchool(existing().schoolId));
+    }
+  }
+}

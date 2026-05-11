@@ -1,0 +1,20 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-white/90 backdrop-blur-md border border-slate-200 shadow-sm;
+  }
+  
+  .sidebar-item-active {
+    @apply bg-blue-50 text-blue-700 border-r-4 border-blue-700;
+  }
+}
+
+body {
+  @apply font-sans bg-slate-50 text-slate-800 antialiased;
+}

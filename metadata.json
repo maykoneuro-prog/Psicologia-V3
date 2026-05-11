@@ -1,0 +1,6 @@
+{
+  "name": "SGE Psicologia",
+  "description": "Sistema de Gestão de Atendimento Psicológico Escolar para a rede SESI-PE, com integração de IA e foco em segurança de dados sensíveis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["auth", "database", "ai", "storage"]
+}

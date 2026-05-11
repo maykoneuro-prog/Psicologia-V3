@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile with RBAC roles, school affiliations and approval status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "PSICOLOGO", "AEE", "SECRETARIA"] },
+        "status": { "type": "string", "enum": ["PENDENTE", "APROVADO", "NEGADO"] },
+        "schoolIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "status"]
+    },
+    "School": {
+      "title": "School Unit",
+      "description": "Educational unit within the SESI network.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "cnpj": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "cnpj"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Complete student registration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "cpf": { "type": "string" },
+        "schoolId": { "type": "string" },
+        "grade": { "type": "string" },
+        "shift": { "type": "string", "enum": ["MATUTINO", "VESPERTINO", "NOTURNO", "INTEGRAL"] },
+        "parents": { "type": "string" },
+        "history": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "schoolId"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Psychological or pedagogical appointment request or record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "psychologistId": { "type": "string" },
+        "schoolId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["PENDENTE", "APROVADO", "REALIZADO", "CANCELADO"] },
+        "type": { "type": "string", "enum": ["INDIVIDUAL", "GRUPO"] },
+        "requestedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "date", "status"]
+    },
+    "MedicalRecord": {
+      "title": "Medical Record (Prontuário)",
+      "description": "Sensitive clinical psychological records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "studentId": { "type": "string" },
+        "psychologistId": { "type": "string" },
+        "appointmentId": { "type": "string" },
+        "type": { "type": "string", "enum": ["ESCUTA", "EVOLUCAO", "ENCAMINHAMENTO", "DECLARACAO", "GRUPO", "PEDAGOGICO"] },
+        "content": { "type": "string" },
+        "aiSummary": { "type": "string" },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "psychologistId", "content", "type"]
+    },
+    "Report": {
+      "title": "Anonymous Report (Denúncia)",
+      "description": "Anonymous or identified reports of concerns.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "criticality": { "type": "string", "enum": ["BAIXO", "MEDIO", "ALTO"] },
+        "schoolId": { "type": "string" },
+        "isAnonymous": { "type": "boolean" },
+        "reporterName": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDENTE", "EM_ANALISE", "RESOLVIDA"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "criticality", "schoolId"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "Registered staff members."
+    },
+    "schools": {
+      "schema": "School",
+      "description": "SESI school units."
+    },
+    "students": {
+      "schema": "Student",
+      "description": "Student base for all schools."
+    },
+    "appointments": {
+      "schema": "Appointment",
+      "description": "Schedule of clinical and pedagogical interactions."
+    },
+    "prontuarios": {
+      "schema": "MedicalRecord",
+      "description": "Highly sensitive clinical data. Access restricted to psychologists."
+    },
+    "denuncias": {
+      "schema": "Report",
+      "description": "Public channel for reporting concerns."
+    }
+  }
+}
